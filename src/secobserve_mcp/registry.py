@@ -118,6 +118,13 @@ RESOURCES: dict[str, Resource] = {
             Action("password_rules", "GET", False, "Password complexity rules enforced by this instance."),
         ),
     ),
+    "user_names": Resource(
+        path="/user_names/",
+        ops=READ,
+        summary="Id/full_name pairs of users. Cheapest way to resolve a user name to an id.",
+        list_fields=("id", "full_name"),
+        label="full_name",
+    ),
     "authorization_groups": Resource(
         path="/authorization_groups/",
         ops=CRUD,
@@ -129,6 +136,20 @@ RESOURCES: dict[str, Resource] = {
         ops=CRUD,
         summary="Membership of users in authorization groups.",
         list_fields=("id", "authorization_group", "user", "is_manager"),
+        label="id",
+    ),
+    "authorization_group_names": Resource(
+        path="/authorization_group_names/",
+        ops=READ,
+        summary="Id/name pairs of authorization groups.",
+        list_fields=("id", "name"),
+    ),
+    "instance_permissions": Resource(
+        path="/instance_permissions/",
+        ops=CRUD,
+        summary="Instance-wide roles granted to a user or an authorization group. A non-superuser reads only "
+        "their own and their groups' entries; only a superuser sees or writes them all.",
+        list_fields=("id", "user", "authorization_group", "area", "role"),
         label="id",
     ),
     "api_tokens": Resource(
@@ -163,6 +184,7 @@ RESOURCES: dict[str, Resource] = {
             Action("observations_bulk_mark_duplicates", "POST", True, "Mark listed observations as duplicates."),
             Action("observations_bulk_delete", "POST", True, "Delete listed observations of this product."),
             Action("license_components_bulk_delete", "POST", True, "Delete listed license components."),
+            Action("crypto_assets_bulk_delete", "POST", True, "Delete listed crypto assets of this product."),
             Action("synchronize_issues", "POST", True, "Push observations to the configured issue tracker."),
             Action("export_observations_excel", "GET", True, "Observations as XLSX.", binary=True),
             Action("export_observations_csv", "GET", True, "Observations as CSV.", binary=True),
@@ -201,6 +223,18 @@ RESOURCES: dict[str, Resource] = {
         summary="Authorization-group membership and role on a product.",
         list_fields=("id", "product", "authorization_group", "role"),
         label="id",
+    ),
+    "product_invitations": Resource(
+        path="/product_invitations/",
+        ops=frozenset({LIST, GET, CREATE}),
+        summary="Pending invitations that give a not-yet-existing user a role on a product by email. "
+        "Needs the instance setting 'Email invitations'.",
+        list_fields=("id", "email", "product_data.name", "role", "status", "expires_at"),
+        label="email",
+        actions=(
+            Action("resend", "PATCH", True, "Send a pending invitation's email again."),
+            Action("revoke", "PATCH", True, "Revoke a pending invitation."),
+        ),
     ),
     "branches": Resource(
         path="/branches/",
@@ -316,6 +350,26 @@ RESOURCES: dict[str, Resource] = {
         list_fields=("id", "observation", "potential_duplicate_observation"),
         label="id",
     ),
+    # --- audit trail ------------------------------------------------------------
+    "audit_events": Resource(
+        path="/audit_events/",
+        ops=frozenset({LIST}),
+        summary="Product and instance audit events in one feed. The endpoint refuses anyone but a superuser, "
+        "whatever the scope; everyone else reads audit events in product_audit_events instead. Only written "
+        "while the instance setting 'Audit trail' is on. The 'changes' column is dropped from the default "
+        "projection.",
+        list_fields=("id", "created", "action", "object_type", "object_name", "product_name", "user_full_name"),
+        label="id",
+    ),
+    "product_audit_events": Resource(
+        path="/product_audit_events/",
+        ops=frozenset({LIST}),
+        summary="Audit events of the products the caller can access; superusers also see events of deleted "
+        "products and may omit the 'product' filter that everyone else must give. Only written while the "
+        "instance setting 'Audit trail' is on.",
+        list_fields=("id", "created", "product", "action", "object_type", "object_name", "user_full_name"),
+        label="id",
+    ),
     "components": Resource(
         path="/components/",
         ops=READ,
@@ -393,6 +447,22 @@ RESOURCES: dict[str, Resource] = {
         ops=READ,
         summary="The SPDX license list as shipped with this instance.",
         list_fields=("id", "spdx_id", "name", "is_osi_approved", "is_deprecated"),
+        label="spdx_id",
+        actions=(
+            Action(
+                "scancode_categories",
+                "GET",
+                False,
+                "The ScanCode license categories this instance knows; params={'license_groups': <id>} "
+                "restricts them to one group.",
+            ),
+        ),
+    ),
+    "license_names": Resource(
+        path="/license_names/",
+        ops=READ,
+        summary="Id/spdx_id pairs of licenses.",
+        list_fields=("id", "spdx_id"),
         label="spdx_id",
     ),
     "license_components": Resource(
@@ -499,6 +569,29 @@ RESOURCES: dict[str, Resource] = {
         list_fields=("id", "license_policy", "authorization_group", "is_manager"),
         label="id",
     ),
+    # --- crypto assets ---------------------------------------------------------
+    "crypto_assets": Resource(
+        path="/crypto_assets/",
+        ops=READ,
+        summary="Cryptographic assets found in SBOMs and scans: keys, certificates, algorithms. Nothing is "
+        "written unless the instance setting 'Crypto assets' is on.",
+        list_fields=(
+            "id",
+            "name",
+            "asset_type",
+            "algorithm",
+            "key_size",
+            "nist_quantum_security_level",
+            "product_name",
+            "branch_name",
+            "import_last_seen",
+        ),
+        label="name",
+        actions=(
+            Action("export_excel", "GET", False, "Filtered crypto assets as XLSX.", binary=True),
+            Action("export_csv", "GET", False, "Filtered crypto assets as CSV.", binary=True),
+        ),
+    ),
     # --- ScanCode.io ---------------------------------------------------------
     "scancodeio_projects": Resource(
         path="/scancodeio_projects/",
@@ -549,6 +642,26 @@ RESOURCES: dict[str, Resource] = {
             Action("override", "POST", False, "Create (POST) or clear (DELETE) a product override."),
         ),
     ),
+    "webhooks": Resource(
+        path="/webhooks/",
+        ops=CRUD,
+        summary="Outgoing webhooks SecObserve posts events to, per product or instance-wide when 'product' is "
+        "null. Creating one returns the 'secret' exactly once.",
+        list_fields=("id", "name", "url", "event_types", "active", "product_data.name", "consecutive_failures"),
+        actions=(
+            Action("send_test", "POST", True, "Post a test event to this webhook."),
+            Action("rotate_secret", "POST", True, "Replace this webhook's secret; the new one is returned once."),
+        ),
+    ),
+    "webhook_deliveries": Resource(
+        path="/webhook_deliveries/",
+        ops=READ,
+        summary="What SecObserve actually posted to a webhook and what came back. The 'payload' column is "
+        "dropped from the default projection.",
+        list_fields=("id", "webhook", "event_type", "status", "response_status_code", "attempts", "created"),
+        label="id",
+        actions=(Action("redeliver", "POST", True, "Post this stored event to its webhook again."),),
+    ),
     # --- background tasks ---------------------------------------------------
     "periodic_tasks": Resource(
         path="/periodic_tasks/",
@@ -559,6 +672,37 @@ RESOURCES: dict[str, Resource] = {
         actions=(
             Action("registered_tasks", "GET", False, "Names of tasks that can be triggered."),
             Action("run", "POST", False, "Trigger one task now; 409 while it is already running."),
+        ),
+    ),
+    # --- reports ---------------------------------------------------------------
+    "reports": Resource(
+        path="/reports/",
+        ops=CRUD,
+        summary="User-defined server-side reports: a query on observations, license components or crypto "
+        "assets, rendered by the backend. Users a report is shared with can see and run it but not change it.",
+        list_fields=("id", "name", "entity", "format", "modified"),
+        actions=(
+            Action(
+                "columns",
+                "GET",
+                False,
+                "The columns a report may select; params={'entity': 'observations' | 'license_components' | "
+                "'crypto_assets'} is required.",
+            ),
+            Action(
+                "run",
+                "GET",
+                True,
+                "Render this report now; the file lands in the export directory.",
+                binary=True,
+            ),
+            Action("share_users", "GET", False, "Users a report can be shared with; params={'query': <str>} filters."),
+            Action(
+                "share_authorization_groups",
+                "GET",
+                False,
+                "Authorization groups a report can be shared with; params={'query': <str>} filters.",
+            ),
         ),
     ),
     # --- instance settings --------------------------------------------------

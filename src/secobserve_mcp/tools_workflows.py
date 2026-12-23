@@ -782,7 +782,9 @@ async def secobserve_upload_file(
         str: The import counts as reported by the API, one per line -- for
              "observations": observations_new, observations_updated,
              observations_resolved plus license_components_new/updated/deleted; for
-             "sbom": the license_components_* counts; for "vex": the API's summary.
+             "sbom": the license_components_* counts and, on instances with the
+             'Crypto assets' setting on, the crypto_assets_* counts too (only when
+             non-zero); for "vex": the API's summary.
 
     Examples:
         - Use when: "import trivy-results.json into product 12, branch main" ->
