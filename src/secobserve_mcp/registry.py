@@ -147,8 +147,8 @@ RESOURCES: dict[str, Resource] = {
     "instance_permissions": Resource(
         path="/instance_permissions/",
         ops=CRUD,
-        summary="Instance-wide roles granted to a user or an authorization group. Every user can read them; "
-        "only a superuser can write them.",
+        summary="Instance-wide roles granted to a user or an authorization group. A non-superuser reads only "
+        "their own and their groups' entries; only a superuser sees or writes them all.",
         list_fields=("id", "user", "authorization_group", "area", "role"),
         label="id",
     ),
@@ -354,9 +354,10 @@ RESOURCES: dict[str, Resource] = {
     "audit_events": Resource(
         path="/audit_events/",
         ops=frozenset({LIST}),
-        summary="Product and instance audit events in one feed; a non-superuser only ever sees product events, "
-        "so the 'instance' scope requires a superuser token. Only written while the instance setting "
-        "'Audit trail' is on. The 'changes' column is dropped from the default projection.",
+        summary="Product and instance audit events in one feed. The endpoint refuses anyone but a superuser, "
+        "whatever the scope; everyone else reads audit events in product_audit_events instead. Only written "
+        "while the instance setting 'Audit trail' is on. The 'changes' column is dropped from the default "
+        "projection.",
         list_fields=("id", "created", "action", "object_type", "object_name", "product_name", "user_full_name"),
         label="id",
     ),
@@ -573,8 +574,7 @@ RESOURCES: dict[str, Resource] = {
         path="/crypto_assets/",
         ops=READ,
         summary="Cryptographic assets found in SBOMs and scans: keys, certificates, algorithms. Nothing is "
-        "written unless the instance setting 'Crypto assets' is on. It carries 'product_name' and "
-        "'branch_name' directly, like license_components, not a nested 'product_data'.",
+        "written unless the instance setting 'Crypto assets' is on.",
         list_fields=(
             "id",
             "name",
@@ -646,7 +646,7 @@ RESOURCES: dict[str, Resource] = {
         path="/webhooks/",
         ops=CRUD,
         summary="Outgoing webhooks SecObserve posts events to, per product or instance-wide when 'product' is "
-        "null. Creating one returns the 'secret' exactly once, in the create response only.",
+        "null. Creating one returns the 'secret' exactly once.",
         list_fields=("id", "name", "url", "event_types", "active", "product_data.name", "consecutive_failures"),
         actions=(
             Action("send_test", "POST", True, "Post a test event to this webhook."),
@@ -657,7 +657,7 @@ RESOURCES: dict[str, Resource] = {
         path="/webhook_deliveries/",
         ops=READ,
         summary="What SecObserve actually posted to a webhook and what came back. The 'payload' column is "
-        "dropped from the default projection; read it back with secobserve_get when needed.",
+        "dropped from the default projection.",
         list_fields=("id", "webhook", "event_type", "status", "response_status_code", "attempts", "created"),
         label="id",
         actions=(Action("redeliver", "POST", True, "Post this stored event to its webhook again."),),
@@ -678,16 +678,16 @@ RESOURCES: dict[str, Resource] = {
     "reports": Resource(
         path="/reports/",
         ops=CRUD,
-        summary="User-defined server-side reports: a query on observations, license components or components, "
-        "rendered by the backend. Users a report is shared with can see and run it but not change it.",
-        list_fields=("id", "name", "entity", "format", "created", "modified"),
+        summary="User-defined server-side reports: a query on observations, license components or crypto "
+        "assets, rendered by the backend. Users a report is shared with can see and run it but not change it.",
+        list_fields=("id", "name", "entity", "format", "modified"),
         actions=(
             Action(
                 "columns",
                 "GET",
                 False,
                 "The columns a report may select; params={'entity': 'observations' | 'license_components' | "
-                "'components'} is required.",
+                "'crypto_assets'} is required.",
             ),
             Action(
                 "run",
