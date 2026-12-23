@@ -80,7 +80,7 @@ When the backend changes its contract, update `registry.py` and the matching tes
 
 ### Metrics
 
-Verified against SecObserve 1.65.0.
+Verified against SecObserve 1.71.0.
 
 - `/metrics/product_metrics_current/` sums each product's **newest row up to today**, so when the job has not run today it answers 200 with an earlier day's counts and nothing says which day; a product with no row at all counts `0`. Read `product_metrics_status` before quoting a count. This is the most dangerous behaviour in the whole metrics surface.
 - `last_calculated` is always UTC: the view returns the raw datetime instead of its serializer's output, so its date says nothing about the backend's day, which follows `TIME_ZONE`. After the backend's midnight `current` is the previous day's rows until the first run writes the new day's, and a run writes in batches, so while it is in progress `current` mixes days and nothing here can tell.

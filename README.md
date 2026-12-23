@@ -11,7 +11,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/secobserve-mcp?style=flat-square&color=blue)](https://pypi.org/project/secobserve-mcp/)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/secobserve-mcp/)
-[![SecObserve](https://img.shields.io/badge/SecObserve-1.65.0%2B-0b7285?style=flat-square)](https://github.com/SecObserve/SecObserve)
+[![SecObserve](https://img.shields.io/badge/SecObserve-1.71.0%2B-0b7285?style=flat-square)](https://github.com/SecObserve/SecObserve)
 [![License](https://img.shields.io/github/license/nh4ttruong/secobserve-mcp?style=flat-square&color=green)](LICENSE)
 [![Glama](https://glama.ai/mcp/servers/nh4ttruong/secobserve-mcp/badges/score.svg)](https://glama.ai/mcp/servers/nh4ttruong/secobserve-mcp)
 
